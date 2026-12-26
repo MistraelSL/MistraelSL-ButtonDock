@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 MistraelSL. All rights reserved. See LICENSE. */
 const strokes = {
+    rail:'M5 4h14v16H5zM13 4v16M16 8h.1M16 12h.1M16 16h.1',
     arrow:'M15 5l-7 7 7 7', close:'M6 6l12 12M6 18 18 6',
     plus:'M12 5v14M5 12h14', minus:'M5 12h14', back:'M19 12H5m7-7-7 7 7 7',
     pop:'M7 17 19 5M8 5h11v11M5 7v12h12',
@@ -140,11 +141,49 @@ export function mountDock() {
             :host([data-phone]) :is(#auto,#palette){grid-row:3}
             :host([data-phone]) #list:empty ~ #hint{grid-row:2}
         }
+        #mode{color:var(--accent)}
+        :host([data-rail]){left:auto!important;right:6px!important;top:var(--msbd-top)!important;
+            height:var(--msbd-height)!important;width:54px!important}
+        @media(prefers-reduced-motion:no-preference){
+            :host([data-rail]){transition:height .18s ease,top .18s ease,right .18s ease!important}
+        }
+        :host([data-rail][data-tucked]){right:-55px!important}
+        #edge{position:absolute;top:calc(50% - 23px);right:100%;width:21px!important;
+            height:46px!important;padding:0;border-radius:14px 0 0 14px!important;color:var(--accent)}
+        :host(:not([data-tucked])) #edge svg{transform:rotate(180deg)}
+        :host([data-rail]) :is(#min,#palette){display:none}
+        :host([data-rail][data-picking]) #hint{display:block;position:fixed;right:88px;top:45%;
+            width:min(240px,50vw);background:var(--glass);padding:10px;border-radius:12px;pointer-events:none}
+        :host([data-rail]) #tray{width:54px;height:100%;max-height:none;display:flex;
+            flex-direction:column;align-items:center;gap:4px;padding:5px 0;overflow:visible;
+            border-radius:17px;background:linear-gradient(170deg,#ffffff12,transparent 42%),var(--glass)}
+        :host([data-rail]) header{display:contents}
+        :host([data-rail]) :is(nav,#dragbar,#auto,.item button:last-child,#hint:not(.popup)){display:none}
+        :host([data-rail]) #list{display:block;flex:1;min-height:0;width:100%;max-height:none;
+            scrollbar-width:none;touch-action:none;border-block:1px solid var(--line);padding:4px 0}
+        :host([data-rail]) #list::-webkit-scrollbar{display:none}
+
+        :host([data-rail]) #add{order:2}
+
+        :host([data-rail]) button{width:40px;height:40px;min-height:40px;flex:none;border-radius:12px}
+        :host([data-rail]) #mode{background:var(--wash)}
+        :host([data-rail]) .item{justify-content:center;padding:1px 0}
+        :host([data-rail]) .item button:first-child{min-height:40px;flex:none;justify-content:center;padding:0;touch-action:none}
+        :host([data-rail]) .item span{display:none}
+        :host([data-rail]) .item button:first-child svg{width:21px;height:21px;padding:0;border:0;
+            border-radius:0;color:var(--accent);background:none}
+        :host([data-rail]) .item button[data-letter]::before{content:attr(data-letter);font:600 16px/1 system-ui}
+        :host([data-rail]) .item button[data-letter] svg{display:none}
+        :host([data-rail]) .item button:hover{background:var(--wash)}
+        :host([data-rail]) #list.scrolling,:host([data-rail]) #list.scrolling button{cursor:grabbing}
+        :host([data-rail]) #tray.over{outline:2px solid var(--accent)}
     </style>
+    <button id="edge" class="glass" aria-controls="tray" hidden>${svg('arrow')}</button>
     <button id="orb" class="glass" aria-label="Док кнопок" title="Открыть док · Перетащи для перемещения">${svg('dock')}<span id="badge"></span></button>
     <div id="pick-note" role="status" class="glass">Коснись кнопки на экране. Стрелка отменяет выбор.</div>
     <section id="tray" class="glass" aria-label="Док кнопок" hidden>
       <header><div id="phone-title"></div><div id="dragbar" title="Перетащить док">${svg('grip')}Док кнопок</div>
+      <button id="mode" hidden>${svg('rail')}</button>
       <button id="add" title="Добавить кнопку с экрана" aria-label="Добавить кнопку с экрана" aria-pressed="false">${svg('plus')}</button>
       <button id="min" title="Свернуть док" aria-label="Свернуть док">${svg('minus')}</button></header>
       <nav><button id="stored">В доке</button><button id="screen">На экране</button></nav>
@@ -198,6 +237,7 @@ export function makeRow(entry, outside) {
     const main = document.createElement('button');
     main.innerHTML = svg(entry.icon) + '<span></span>';
     main.lastElementChild.textContent = entry.title;
+    if (entry.icon==='box') main.dataset.letter = Array.from(entry.title.trim())[0]?.toUpperCase() || '•';
     main.setAttribute('aria-label',entry.title);
     main.title = entry.title + ' · Нажми для запуска или перетащи на экран';
     const toggle = document.createElement('button');

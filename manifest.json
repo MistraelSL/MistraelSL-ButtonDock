@@ -1,7 +1,7 @@
 {
     "display_name": "🐺 MistraelSL Button Dock",
     "author": "MistraelSL",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "loading_order": 1000,
     "requires": [],
     "optional": [],

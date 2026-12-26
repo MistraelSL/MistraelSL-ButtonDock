@@ -31,7 +31,27 @@ function start() {
     let drag, nativeDrag, timer, lastRender = '', picked, suppressClick = false;
     const orb = get('orb'), tray = get('tray'), ghost = get('ghost');
 
-    const list = get('list');
+    const list = get('list'), edge = get('edge'), mode = get('mode');
+    let preferRail = config.layout === 'center';
+    let tucked = preferRail && config.tucked === true;
+    let rail = false;
+    function syncEdge() {
+        host.toggleAttribute('data-tucked', rail && tucked);
+        tray.inert = rail && tucked;
+        edge.hidden = !rail;
+        edge.setAttribute('aria-expanded', String(!tucked));
+        edge.title = tucked ? 'Показать ленту' : 'Спрятать ленту';
+        edge.setAttribute('aria-label', edge.title);
+    }
+    function applyLayout(showPanel = false) {
+        rail = desktop.matches && preferRail;
+        host.toggleAttribute('data-rail',rail);
+        mode.hidden = !desktop.matches;
+        mode.title = rail ? 'Плавающая панель' : 'Лента справа';
+        mode.setAttribute('aria-label',mode.title);
+        syncEdge();
+        setOpen(rail || showPanel);
+    }
     // Фон и ряд настроек SillyTavern могут иметь разную высоту.
     let topBar, settingsBar, inset = 0;
     function measureHeader() {
@@ -71,7 +91,7 @@ function start() {
         const ctx = globalThis.SillyTavern?.getContext?.();
         if (!ctx?.extensionSettings) return;
         ctx.extensionSettings[settingsKey] = {
-            position: {...position}, auto, color, manual:[...manualNames],
+            position: {...position}, auto, color, layout:preferRail ? 'center' : 'floating', tucked, manual:[...manualNames],
             screen:[...outside].filter(([id])=>!id.startsWith('session:')).map(([id,p])=>({id,...p})),
         };
         ctx.saveSettingsDebounced?.();
@@ -82,6 +102,14 @@ function start() {
     }
     function placeDock() {
         if (phone.matches) return;
+        if (rail) {
+            // Две кнопки, рамка и отступы. Каждый ярлык занимает 42 px.
+            const height = Math.min(110 + 42 * list.childElementCount, innerHeight - inset - 16);
+            const top = Math.max(inset + 8, (innerHeight - height) / 2);
+            host.style.setProperty('--msbd-top',top+'px');
+            host.style.setProperty('--msbd-height',height+'px');
+            return;
+        }
         const {w,h} = area(host.getBoundingClientRect());
         host.style.setProperty('--msbd-x', Math.round(8+clamp(position.x)*w)+'px');
         host.style.setProperty('--msbd-y', Math.round(8+Math.max(inset,clamp(position.y)*h))+'px');
@@ -459,6 +487,18 @@ function start() {
 
     draggable(orb,()=>setOpen(true));
     draggable(get('dragbar'),()=>{});
+    mode.onclick = () => {
+        preferRail = !rail;
+        tucked = false;
+        applyLayout(true);
+        save();
+    };
+    edge.onclick = () => {
+        pickMode(false);
+        tucked = !tucked;
+        syncEdge();
+        save();
+    };
     get('min').onclick = ()=>setOpen(false);
     get('add').onclick = ()=>{
         if (phone.matches) setOpen(false);
@@ -490,14 +530,18 @@ function start() {
     });
     observer.observe(document.body,{subtree:true,childList:true,attributeFilter:['aria-expanded','hidden','class','disabled','aria-hidden','inert']});
     setPhone(phone.matches);
-    phone.addEventListener('change',()=>{
+    function adaptLayout() {
+        const keepOpen = open && !rail;
         if (drag) finish({type:'cancel'});
         nativeDrag=null;
         ghost.hidden=true;
         setPhone(phone.matches);
-        setOpen(open);
-    },{signal});
-    const dockSize = new ResizeObserver(placeDock);
+        applyLayout(keepOpen);
+    }
+    desktop.addEventListener('change',adaptLayout,{signal});
+    phone.addEventListener('change',adaptLayout,{signal});
+    applyLayout();
+    const dockSize = new ResizeObserver(()=>{ if (!rail) placeDock(); });
     dockSize.observe(host);
     window.addEventListener('resize',()=>{ measureHeader(); placeDock(); scan(true); },{signal});
     document.addEventListener('transitionend',event=>{
