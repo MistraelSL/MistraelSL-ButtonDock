@@ -1,0 +1,49 @@
+MISTRAELSL PROPRIETARY LICENSE
+Version 1.2, 2026
+MistraelSL Button Dock
+Copyright (c) 2026 MistraelSL. All rights reserved.
+
+1. SCOPE
+These terms cover the original code, styles, documentation, tests, preview
+and artwork in this extension to the extent that MistraelSL holds the
+applicable rights. SillyTavern and other third-party works remain subject
+to their respective licenses. This license grants no exclusive rights to
+ideas, general methods or independently written implementations.
+
+2. PERSONAL USE
+You may download, install and run an unmodified copy of the extension in
+SillyTavern for your own non-commercial use. You may adjust its exposed
+settings, read the source for personal reference, obtain official updates
+and keep private backup copies. Preserve the license and attribution with
+each copy. These permissions are non-exclusive and non-transferable.
+
+3. RIGHTS RESERVED
+Except as allowed above or by applicable law, the following require prior
+written permission from MistraelSL:
+
+- Reproducing, extracting, porting, translating, adapting or modifying
+  protected material, including for use in another extension.
+- Distributing, sharing, mirroring, publishing, forking, bundling,
+  sublicensing, renting or selling original or modified copies, even
+  free of charge or under a different name.
+- Commercial use, including making the extension available as part of
+  a paid service, hosted offering, collection or subscription.
+- Using protected material for model training or including it in datasets.
+- Removing, concealing or replacing the author's name, copyright notices,
+  attribution in the settings panel, release information or this license.
+
+Do not claim authorship of another person's work or represent an unofficial
+copy as an official release. Attribution alone grants no extra permissions.
+The same limits apply when tasks are performed through automated tools.
+
+4. AUTHORIZATION AND TERMINATION
+Written permission applies only to the material, recipient and actions
+it identifies. Permission to edit does not by itself permit publication.
+If you breach these terms, the permissions granted by this license end.
+Stop using the extension and remove copies you have no right to retain.
+Nothing in this license limits rights that applicable law makes mandatory.
+
+5. WARRANTY AND LIABILITY
+To the extent permitted by law, the extension is provided as is, without
+warranty. MistraelSL disclaims liability for losses arising from its use
+to the extent permitted by law.
