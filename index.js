@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 MistraelSL. All rights reserved. See LICENSE. */
 import { activateButton, createParking, createPlacement, findButtons, pickButton } from './buttons.mjs';
-import { mountDock, makeRow } from './ui.mjs';
+import { mountDock, makeRow } from './ui.mjs?v=1.4.3';
 
 const settingsKey = 'MistraelSL-ButtonDock';
 const clamp = (n, max = 1) => Math.max(0, Math.min(max,n));
@@ -8,7 +8,7 @@ const validPoint = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
 let destroy;
 
 function start() {
-    const {host,get,swatches,setColor,setPhone} = mountDock();
+    const {host,get,swatches,setColor,setPhone,setMetric} = mountDock();
     const abort = new AbortController();
     const {signal} = abort;
     const parking = createParking();
@@ -30,6 +30,59 @@ function start() {
     let serial = 0, entries = [], open = false, screen = false, picking = false;
     let drag, nativeDrag, timer, lastRender = '', picked, suppressClick = false;
     const orb = get('orb'), tray = get('tray'), ghost = get('ghost');
+    const sheet = get('sheet');
+    let phoneY = Number.isFinite(config.phoneY) ? clamp(config.phoneY) : .5;
+    let minY = 0, travel = 0;
+    function placeArrow() {
+        setMetric('--msbd-arrow-y',Math.round(minY + travel * phoneY)+'px');
+    }
+    function measureArrow() {
+        if (!phone.matches) return;
+        const view = window.visualViewport;
+        const start = view?.offsetTop || 0;
+        const end = start + (view?.height || innerHeight);
+        const top = Math.max(start,inset);
+        let bottom = end;
+        for (const form of [sendForm, formHolder]) {
+            if (!form?.isConnected) continue;
+            const rect = form.getBoundingClientRect();
+            if (!rect.width || !rect.height || rect.top <= top || rect.top >= bottom) continue;
+            const style = getComputedStyle(form);
+            if (style.visibility === 'visible' && style.opacity !== '0') bottom = rect.top;
+        }
+        const height = Math.min(60, Math.max(0, bottom - top));
+        const margin = Math.min(8, Math.max(0,(bottom - top - height) / 2));
+        minY = top + margin;
+        travel = Math.max(0, bottom - height - margin - minY);
+        setMetric('--msbd-arrow-height',height+'px');
+        placeArrow();
+    }
+    // A transformed or short page can turn fixed top/bottom offsets into a narrow strip.
+    // The native top layer and explicit visual viewport size are independent of that page.
+    function sizePhone() {
+        if (!phone.matches) return;
+        const view = window.visualViewport;
+        setMetric('--msbd-vw',(view?.width || innerWidth)+'px');
+        setMetric('--msbd-vh',(view?.height || innerHeight)+'px');
+        measureArrow();
+    }
+    function syncSheet() {
+        const mobileOpen = phone.matches && open;
+        if (mobileOpen) {
+            if (tray.parentNode !== sheet) sheet.append(tray);
+            if (!sheet.open) {
+                if (typeof sheet.showModal === 'function') sheet.showModal();
+                else sheet.setAttribute('open','');
+            }
+        } else if (tray.parentNode === sheet) {
+            if (sheet.open) sheet.close?.();
+            sheet.removeAttribute('open');
+            sheet.before(tray);
+        }
+    }
+    sheet.addEventListener('cancel',event=>{event.preventDefault();setOpen(false);},{signal});
+    window.visualViewport?.addEventListener('resize',sizePhone,{signal});
+    window.visualViewport?.addEventListener('scroll',measureArrow,{signal});
 
     const list = get('list'), edge = get('edge'), mode = get('mode');
     let preferRail = config.layout === 'center';
@@ -53,7 +106,7 @@ function start() {
         setOpen(rail || showPanel);
     }
     // Фон и ряд настроек SillyTavern могут иметь разную высоту.
-    let topBar, settingsBar, inset = 0;
+    let topBar, settingsBar, sendForm, formHolder, inset = 0;
     function measureHeader() {
         let bottom = 0;
         for (const bar of [topBar, settingsBar]) {
@@ -64,9 +117,10 @@ function start() {
             if (style.visibility === 'visible' && style.opacity !== '0') bottom = Math.max(bottom, rect.bottom);
         }
         const next = clamp(Math.ceil(bottom), Math.max(0, innerHeight - 80));
-        if (next === inset) return;
+        if (next === inset) return measureArrow();
         inset = next;
-        host.style.setProperty('--msbd-header',inset+'px');
+        measureArrow();
+        setMetric('--msbd-header',inset+'px');
         placeDock();
     }
     const barSize = new ResizeObserver(measureHeader);
@@ -74,16 +128,22 @@ function start() {
     function bindHeader() {
         const bar = document.getElementById('top-bar');
         const settings = document.getElementById('top-settings-holder');
-        if (bar===topBar && settings===settingsBar) return;
+        const form = document.getElementById('send_form');
+        const holder = document.getElementById('form_sheld');
+        if (bar===topBar && settings===settingsBar && form===sendForm && holder===formHolder) return;
         topBar = bar;
         settingsBar = settings;
+        sendForm = form;
+        formHolder = holder;
         barSize.disconnect();
         barStyle.disconnect();
-        for (const node of [document.documentElement, document.body, bar, settings]) {
+        for (const node of [document.documentElement, document.body, bar, settings, form, holder]) {
             if (node) barStyle.observe(node,{attributeFilter:['style','class','hidden']});
         }
         if (bar) barSize.observe(bar);
         if (settings) barSize.observe(settings);
+        if (form) barSize.observe(form);
+        if (holder) barSize.observe(holder);
         measureHeader();
     }
 
@@ -91,7 +151,7 @@ function start() {
         const ctx = globalThis.SillyTavern?.getContext?.();
         if (!ctx?.extensionSettings) return;
         ctx.extensionSettings[settingsKey] = {
-            position: {...position}, auto, color, layout:preferRail ? 'center' : 'floating', tucked, manual:[...manualNames],
+            position: {...position}, phoneY, auto, color, layout:preferRail ? 'center' : 'floating', tucked, manual:[...manualNames],
             screen:[...outside].filter(([id])=>!id.startsWith('session:')).map(([id,p])=>({id,...p})),
         };
         ctx.saveSettingsDebounced?.();
@@ -106,13 +166,13 @@ function start() {
             // Две кнопки, рамка и отступы. Каждый ярлык занимает 42 px.
             const height = Math.min(110 + 42 * list.childElementCount, innerHeight - inset - 16);
             const top = Math.max(inset + 8, (innerHeight - height) / 2);
-            host.style.setProperty('--msbd-top',top+'px');
-            host.style.setProperty('--msbd-height',height+'px');
+            setMetric('--msbd-top',top+'px');
+            setMetric('--msbd-height',height+'px');
             return;
         }
         const {w,h} = area(host.getBoundingClientRect());
-        host.style.setProperty('--msbd-x', Math.round(8+clamp(position.x)*w)+'px');
-        host.style.setProperty('--msbd-y', Math.round(8+Math.max(inset,clamp(position.y)*h))+'px');
+        setMetric('--msbd-x', Math.round(8+clamp(position.x)*w)+'px');
+        setMetric('--msbd-y', Math.round(8+Math.max(inset,clamp(position.y)*h))+'px');
     }
     function place(entry,p) {
         const {w,h} = area(entry.root.getBoundingClientRect());
@@ -145,6 +205,8 @@ function start() {
         tray.hidden = !open;
         orb.hidden = open;
         orb.setAttribute('aria-expanded',String(open));
+        sizePhone();
+        syncSheet();
         if (open) scan();
         placeDock();
     }
@@ -294,10 +356,12 @@ function start() {
     function draggable(handle, click, entry = null) {
         let skip = false;
         handle.onpointerdown = event => {
-            if (phone.matches || event.button !== 0 || !event.isPrimary || drag || nativeDrag) return;
+            if ((phone.matches && handle !== orb) || event.button !== 0 || !event.isPrimary || drag || nativeDrag) return;
             skip = false;
+            if (phone.matches) measureHeader();
             const rect = host.getBoundingClientRect();
             drag = { id:event.pointerId, startX:event.clientX, startY:event.clientY, entry,
+                arrow:phone.matches, origin:phoneY,
                 left:rect.left, top:rect.top, moved:false, scrollTop:list.scrollTop, cancelClick:()=>{skip=true;} };
             if (event.isTrusted) handle.setPointerCapture(event.pointerId);
         };
@@ -331,6 +395,14 @@ function start() {
         }
         if (!drag || drag.id !== event.pointerId) return;
         const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
+        if (drag.arrow) {
+            if (!drag.moved && Math.abs(dy) < 8) return;
+            drag.moved = true;
+            tap = null;
+            if (travel > 0) phoneY = clamp((drag.top + dy - minY) / travel);
+            placeArrow();
+            return;
+        }
         if (!drag.moved && Math.hypot(dx,dy)<5) return;
         // Фиксируем направление один раз, чтобы при прокрутке не вынести ярлык.
         if (drag.entry && !drag.moved && list.scrollHeight > list.clientHeight) {
@@ -361,6 +433,12 @@ function start() {
         tray.classList.remove('over');
         if (current.moved) {
             current.cancelClick();
+            if (current.arrow) {
+                if (event.type === 'pointerup') save();
+                else { phoneY = current.origin; placeArrow(); }
+                schedule();
+                return;
+            }
             if (current.scrolling) { schedule(); return; }
             if (!current.entry) save();
             else if (event.type==='pointerup' && current.entry.root.isConnected && !contains(event.clientX,event.clientY)) {
@@ -543,9 +621,9 @@ function start() {
     applyLayout();
     const dockSize = new ResizeObserver(()=>{ if (!rail) placeDock(); });
     dockSize.observe(host);
-    window.addEventListener('resize',()=>{ measureHeader(); placeDock(); scan(true); },{signal});
+    window.addEventListener('resize',()=>{ sizePhone(); measureHeader(); placeDock(); scan(true); },{signal});
     document.addEventListener('transitionend',event=>{
-        if (event.target===topBar || event.target===settingsBar) measureHeader();
+        if (event.target===topBar || event.target===settingsBar || event.target===sendForm || event.target===formHolder) measureHeader();
     },{signal});
     placeDock();
     scan();

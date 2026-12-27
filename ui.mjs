@@ -20,14 +20,22 @@ function svg(id) {
 }
 
 export function mountDock() {
-    const host = document.createElement('div');
+    const host = document.createElement('msbd-dock');
     host.id = 'msbd-root';
     const root = host.attachShadow({mode:'open'});
     root.innerHTML = `<style>
         :host { all:initial!important; position:fixed!important; display:block!important;
             left:var(--msbd-x,10px)!important; top:var(--msbd-y,10px)!important;
             z-index:9990!important; color:var(--ink)!important; font:13px/1.35 system-ui,sans-serif!important;
-            user-select:none!important; }
+            user-select:none!important; -webkit-user-select:none!important;
+            direction:ltr!important; unicode-bidi:isolate!important; writing-mode:horizontal-tb!important;
+            -webkit-text-size-adjust:100%!important; text-size-adjust:100%!important;
+            -webkit-text-fill-color:currentColor!important; color-scheme:dark!important;
+            pointer-events:auto!important; visibility:visible!important; box-sizing:border-box!important;
+            --msbd-choice:initial!important; --msbd-header:0px!important;
+            --msbd-x:10px!important; --msbd-y:10px!important;
+            --msbd-height:auto!important; --msbd-top:0px!important;
+            --msbd-vw:100vw!important; --msbd-vh:100vh!important; }
         :host::before,:host::after{content:none!important}
         :host {
             --tone:var(--msbd-choice,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#b8acf2)))!important;
@@ -48,7 +56,9 @@ export function mountDock() {
         #custom{border-radius:8px;color:var(--accent);overflow:hidden}
         #custom:focus-within{outline:2px solid var(--accent)}
         #custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-        * {box-sizing:border-box} [hidden]{display:none!important}
+        * {box-sizing:border-box; -webkit-text-fill-color:currentColor}
+        button{appearance:none;-webkit-appearance:none;letter-spacing:normal;text-transform:none;text-shadow:none}
+        [hidden]{display:none!important}
         svg{width:18px;height:18px;flex:none;pointer-events:none}
         button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:32px;
             padding:0 6px;font:inherit;color:inherit;cursor:pointer;background:transparent;
@@ -99,15 +109,22 @@ export function mountDock() {
         #list.scrolling button{cursor:grabbing}
         :host([data-behind]){z-index:31!important}
         #phone-title,#pick-note{display:none}
-        :host([data-phone]){left:auto!important;right:0!important;top:calc(50dvh - 30px)!important;
-            z-index:900!important}
+        :host([data-phone]){left:auto!important;right:0!important;top:var(--msbd-arrow-y,calc(50vh - 30px))!important;
+            z-index:9990!important}
         :host([data-phone][data-behind]){z-index:31!important}
-        :host([data-phone]) #orb{width:calc(36px + env(safe-area-inset-right,0px));height:60px;
+        :host([data-phone]) #orb{width:calc(48px + env(safe-area-inset-right,0px));height:var(--msbd-arrow-height,60px);
             padding-right:env(safe-area-inset-right,0px);border-right:0;border-radius:20px 0 0 20px;
-            touch-action:manipulation;box-shadow:-3px 4px 16px #0003}
+            touch-action:none;-webkit-touch-callout:none;box-shadow:-3px 4px 16px #0005;background-color:var(--raised)}
+        :host([data-phone]) #orb svg{width:26px;height:26px;stroke-width:2.5}
         :host([data-phone]) :is(#badge,#dragbar,nav){display:none}
-        :host([data-phone][data-open]){top:max(var(--msbd-header,0px),env(safe-area-inset-top,0px))!important;
-            bottom:0!important;left:0!important;z-index:9990!important}
+        :host([data-phone][data-open]),#sheet{
+            --start:max(var(--msbd-header,0px),env(safe-area-inset-top,0px));
+            position:fixed!important;inset:var(--start) auto auto 0!important;
+            width:var(--msbd-vw,100vw)!important;height:calc(var(--msbd-vh,100vh) - var(--start))!important;
+            max-width:none!important;max-height:none!important;margin:0!important;
+            padding:0!important;border:0!important;z-index:9990!important}
+        #sheet{background:transparent;color:inherit;font:inherit;overflow:hidden}
+        #sheet::backdrop{background:#09091455}
         :host([data-phone]) #tray{width:100%;height:100%;max-height:none;display:flex;flex-direction:column;
             padding:8px max(12px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));
             border-radius:18px 18px 0 0;font-size:15px}
@@ -195,8 +212,12 @@ export function mountDock() {
       </div>
       <div id="hint" role="status"></div>
     </section>
+    <dialog id="sheet" aria-labelledby="phone-title"></dialog>
     <div id="ghost" class="glass" hidden></div>`;
     document.body.append(host);
+    // Keep runtime geometry in the shadow cascade. Page CSS cannot replace these variables.
+    const privateStyle = root.querySelector('style').sheet.cssRules[0].style;
+    const setMetric = (name, value) => privateStyle.setProperty(name, value, 'important');
     const get = id => root.getElementById(id);
     const swatches = [
         ['#e23645','Рубиновый'],['#e6a14c','Янтарный'],['#46b89e','Мятный'],
@@ -213,8 +234,7 @@ export function mountDock() {
         return button;
     });
     function setColor(color) {
-        if (color) host.style.setProperty('--msbd-choice',color,'important');
-        else host.style.removeProperty('--msbd-choice');
+        setMetric('--msbd-choice',color || 'initial');
         get('theme').setAttribute('aria-pressed',String(!color));
         for (const swatch of swatches) swatch.setAttribute('aria-pressed',String(swatch.value===color));
         get('custom').classList.toggle('active',!!color && !swatches.some(b=>b.value===color));
@@ -224,11 +244,11 @@ export function mountDock() {
         host.toggleAttribute('data-phone',phone);
         const orb = get('orb');
         orb.querySelector('svg').outerHTML = svg(phone ? 'arrow' : 'dock');
-        orb.title = phone ? 'Открыть расширения' : 'Открыть док · Перетащи для перемещения';
+        orb.title = phone ? 'Нажми, чтобы открыть · Потяни вверх или вниз' : 'Открыть док · Перетащи для перемещения';
         orb.setAttribute('aria-controls','tray');
         get('min').innerHTML = svg(phone ? 'close' : 'minus');
     }
-    return {host, get, swatches, setColor, setPhone};
+    return {host, get, swatches, setColor, setPhone, setMetric};
 }
 
 export function makeRow(entry, outside) {
